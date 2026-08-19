@@ -1,0 +1,10 @@
+{
+  "name": "Corner Deals",
+  "short_name": "CornerDeals",
+  "description": "Find local deals near you on a map",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#16233D",
+  "theme_color": "#16233D",
+  "orientation": "portrait"
+}
