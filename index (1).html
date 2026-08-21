@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+<title>Corner Deals — local deal map</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#16233D" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Work+Sans:wght@400;500;600&display=swap');
+
+  :root{
+    --ink:#16233D;
+    --ink-2:#1F3357;
+    --cream:#FFFBF3;
+    --paper:#FAF6EC;
+    --stamp:#E0562B;
+    --stamp-dark:#A83E1D;
+    --sage:#2F6F4F;
+    --sage-light:#DEEDE3;
+    --mustard:#EFA23B;
+    --mustard-dark:#8A5A10;
+    --line:rgba(22,35,61,0.12);
+    --text-muted:#6B7280;
+    --card-hover:#F2ECDD;
+  }
+  #app.dark{
+    --ink:#0D1526;
+    --ink-2:#16233D;
+    --cream:#1C2A45;
+    --paper:#0F1929;
+    --stamp:#FF7A4A;
+    --stamp-dark:#FFB199;
+    --sage:#4CA97C;
+    --sage-light:#1B3327;
+    --mustard:#F2B25C;
+    --mustard-dark:#3A2504;
+    --line:rgba(255,251,243,0.1);
+    --text-muted:#8B93A7;
+    --card-hover:#22314F;
+  }
+  #app.dark{ color:var(--cream); }
+  #app.dark .searchbox input{ color:var(--cream); }
+  #app.dark .detail-desc{ color:#D7DAE2; }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;background:var(--ink);}
+  body{
+    font-family:'Work Sans', sans-serif;
+    color:var(--ink);
+    overflow:hidden;
+  }
+  #app{
+    max-width:480px;
+    margin:0 auto;
+    height:100vh;
+    height:100dvh;
+    background:var(--paper);
+    display:flex;
+    flex-direction:column;
+    position:relative;
+    overflow:hidden;
+    transition:background 0.2s ease;
+  }
+
+  /* Header */
+  header{
+    background:var(--ink);
+    color:var(--cream);
+    padding:14px 16px 12px;
+    flex-shrink:0;
+    z-index:20;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:12px;
+    gap:8px;
+  }
+  .brand h1{
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-size:22px;
+    margin:0;
+    letter-spacing:-0.01em;
+  }
+  .brand h1 span{ color:var(--mustard); }
+  .brand-right{ display:flex; align-items:center; gap:8px; }
+  .locpill{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    font-size:11.5px;
+    color:rgba(255,251,243,0.65);
+    background:rgba(255,255,255,0.08);
+    padding:5px 10px;
+    border-radius:99px;
+    white-space:nowrap;
+  }
+  .themebtn{
+    width:30px; height:30px;
+    border-radius:50%;
+    background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,251,243,0.16);
+    color:var(--cream);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    flex-shrink:0;
+  }
+  .searchrow{
+    display:flex;
+    gap:8px;
+  }
+  .searchbox{
+    flex:1;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    background:rgba(255,251,243,0.1);
+    border:1px solid rgba(255,251,243,0.16);
+    border-radius:10px;
+    padding:9px 12px;
+  }
+  .searchbox svg{ flex-shrink:0; opacity:0.6; }
+  .searchbox input{
+    background:none;
+    border:none;
+    outline:none;
+    color:var(--cream);
+    font-family:'Work Sans', sans-serif;
+    font-size:14px;
+    width:100%;
+  }
+  .searchbox input::placeholder{ color:rgba(255,251,243,0.45); }
+
+  .chiprow{
+    display:flex;
+    gap:8px;
+    overflow-x:auto;
+    padding:10px 16px 12px;
+    background:var(--ink);
+    flex-shrink:0;
+    scrollbar-width:none;
+    z-index:20;
+  }
+  .chiprow::-webkit-scrollbar{ display:none; }
+  .chip{
+    flex-shrink:0;
+    font-size:12.5px;
+    font-weight:500;
+    padding:7px 13px;
+    border-radius:99px;
+    border:1px solid rgba(255,251,243,0.18);
+    color:rgba(255,251,243,0.8);
+    background:transparent;
+    white-space:nowrap;
+    cursor:pointer;
+  }
+  .chip.active{
+    background:var(--mustard);
+    border-color:var(--mustard);
+    color:#3A2504;
+  }
+
+  /* Map */
+  #map{
+    flex:1 1 auto;
+    min-height:0;
+    z-index:1;
+    position:relative;
+  }
+  .leaflet-tile-pane{ filter:saturate(0.85) brightness(1.02); }
+  #app.dark .leaflet-tile-pane{ filter:saturate(0.6) brightness(0.72) invert(0.92) hue-rotate(180deg) contrast(0.9); }
+
+  .tagmark{
+    position:relative;
+    background:var(--stamp);
+    color:#fff;
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-size:12px;
+    padding:5px 9px 5px 8px;
+    border-radius:3px 8px 8px 3px;
+    box-shadow:0 2px 6px rgba(22,35,61,0.35);
+    white-space:nowrap;
+    border:1.5px solid var(--cream);
+  }
+  .tagmark::before{
+    content:'';
+    position:absolute;
+    left:-4px;
+    top:50%;
+    transform:translateY(-50%);
+    width:7px;
+    height:7px;
+    background:var(--cream);
+    border-radius:50%;
+    border:1.5px solid var(--stamp);
+  }
+  .tagmark.saved{ background:var(--sage); }
+  .tagmark.saved::before{ border-color:var(--sage); }
+
+  .userdot{
+    width:16px; height:16px;
+    background:#3378DD;
+    border:3px solid #fff;
+    border-radius:50%;
+    box-shadow:0 1px 4px rgba(0,0,0,0.4);
+  }
+
+  /* FAB */
+  .fab{
+    position:absolute;
+    right:14px;
+    bottom:14px;
+    width:50px; height:50px;
+    border-radius:50%;
+    background:var(--stamp);
+    color:#fff;
+    border:none;
+    box-shadow:0 4px 12px rgba(22,35,61,0.4);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    z-index:12;
+  }
+
+  /* Bottom sheet */
+  .sheet{
+    background:var(--paper);
+    border-radius:18px 18px 0 0;
+    box-shadow:0 -6px 20px rgba(22,35,61,0.15);
+    flex-shrink:0;
+    z-index:15;
+    display:flex;
+    flex-direction:column;
+    max-height:46%;
+    transition:max-height 0.25s ease, background 0.2s ease;
+  }
+  .sheet.expanded{ max-height:78%; }
+  .handle-row{
+    display:flex;
+    justify-content:center;
+    padding:9px 0 4px;
+    cursor:pointer;
+    flex-shrink:0;
+  }
+  .handle{
+    width:36px; height:4px;
+    background:var(--line);
+    border-radius:99px;
+  }
+  .tabs{
+    display:flex;
+    gap:6px;
+    padding:2px 16px 8px;
+    flex-shrink:0;
+  }
+  .tab{
+    font-size:12.5px;
+    font-weight:600;
+    padding:6px 12px;
+    border-radius:99px;
+    border:1px solid var(--line);
+    background:transparent;
+    color:var(--text-muted);
+    cursor:pointer;
+  }
+  .tab.active{
+    background:var(--ink);
+    color:var(--cream);
+    border-color:var(--ink);
+  }
+  .sheet-title{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:2px 16px 8px;
+    flex-shrink:0;
+    gap:8px;
+  }
+  .sheet-title h2{
+    font-family:'Fraunces', serif;
+    font-size:15.5px;
+    font-weight:600;
+    margin:0;
+  }
+  .titleleft{ display:flex; align-items:baseline; gap:6px; }
+  .titleleft span{ font-size:12px; color:var(--text-muted); }
+  select.sortsel{
+    font-family:'Work Sans', sans-serif;
+    font-size:12px;
+    color:var(--ink);
+    background:var(--cream);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:5px 8px;
+  }
+  #app.dark select.sortsel{ color:var(--cream); }
+  .dealist{
+    overflow-y:auto;
+    padding:0 12px 16px;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .dealcard{
+    display:flex;
+    gap:10px;
+    background:var(--cream);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:10px;
+    cursor:pointer;
+  }
+  .dealcard:active{ background:var(--card-hover); }
+  .dealthumb{
+    width:52px; height:52px;
+    border-radius:9px;
+    flex-shrink:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:20px;
+    position:relative;
+  }
+  .postedbadge{
+    position:absolute;
+    top:-5px; right:-5px;
+    background:var(--sage);
+    color:#fff;
+    font-size:8px;
+    font-weight:700;
+    padding:2px 4px;
+    border-radius:5px;
+  }
+  .dealbody{ flex:1; min-width:0; }
+  .dealtop{
+    display:flex;
+    justify-content:space-between;
+    gap:6px;
+  }
+  .dealname{
+    font-size:14px;
+    font-weight:600;
+    margin:0 0 2px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .dealshop{
+    font-size:12px;
+    color:var(--text-muted);
+    margin:0 0 6px;
+  }
+  .dealmeta{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:11px;
+    color:var(--text-muted);
+  }
+  .discountpill{
+    flex-shrink:0;
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-size:12.5px;
+    color:var(--stamp-dark);
+    background:#FCE6DC;
+    padding:3px 8px;
+    border-radius:7px;
+    height:fit-content;
+  }
+  #app.dark .discountpill{ background:#3A2317; }
+  .dist{ display:flex; align-items:center; gap:3px; }
+
+  /* Detail / form overlay */
+  .overlay{
+    position:absolute;
+    inset:0;
+    background:rgba(22,35,61,0.45);
+    z-index:30;
+    display:flex;
+    align-items:flex-end;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 0.2s ease;
+  }
+  .overlay.open{ opacity:1; pointer-events:auto; }
+  .detail{
+    background:var(--paper);
+    width:100%;
+    border-radius:18px 18px 0 0;
+    padding:16px 16px 20px;
+    transform:translateY(20px);
+    transition:transform 0.2s ease;
+    max-height:86%;
+    overflow-y:auto;
+  }
+  .overlay.open .detail{ transform:translateY(0); }
+  .detail-top{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:10px;
+    margin-bottom:10px;
+  }
+  .detail-icon{
+    width:48px; height:48px;
+    border-radius:12px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:22px;
+    flex-shrink:0;
+  }
+  .detail-titles{ flex:1; }
+  .detail-titles h3{
+    font-family:'Fraunces', serif;
+    font-size:18px;
+    font-weight:700;
+    margin:0 0 2px;
+  }
+  .detail-titles p{
+    font-size:13px;
+    color:var(--text-muted);
+    margin:0;
+  }
+  .closebtn{
+    width:30px; height:30px;
+    border-radius:50%;
+    border:1px solid var(--line);
+    background:var(--cream);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    flex-shrink:0;
+  }
+  .detail-discount{
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-size:26px;
+    color:var(--stamp-dark);
+    margin:6px 0 4px;
+  }
+  .detail-desc{
+    font-size:13.5px;
+    line-height:1.55;
+    color:#3B3B38;
+    margin:0 0 14px;
+  }
+  .detail-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:13px;
+    color:var(--text-muted);
+    padding:8px 0;
+    border-top:1px solid var(--line);
+  }
+  .detail-actions{
+    display:flex;
+    gap:10px;
+    margin-top:16px;
+  }
+  .btn{
+    flex:1;
+    border:none;
+    border-radius:11px;
+    padding:13px;
+    font-family:'Work Sans', sans-serif;
+    font-size:14px;
+    font-weight:600;
+    cursor:pointer;
+  }
+  .btn-primary{ background:var(--stamp); color:#fff; }
+  .btn-primary.claimed{ background:var(--sage); }
+  .btn-ghost{
+    flex:0 0 52px;
+    background:var(--cream);
+    border:1px solid var(--line);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .btn-ghost.saved{ color:var(--stamp); border-color:var(--stamp); }
+
+  /* form */
+  .formnote{
+    font-size:12px;
+    color:var(--text-muted);
+    background:var(--sage-light);
+    padding:9px 11px;
+    border-radius:9px;
+    margin-bottom:14px;
+    line-height:1.4;
+  }
+  .field{ margin-bottom:12px; }
+  .field label{
+    display:block;
+    font-size:12px;
+    font-weight:600;
+    color:var(--text-muted);
+    margin-bottom:5px;
+  }
+  .field input, .field select, .field textarea{
+    width:100%;
+    font-family:'Work Sans', sans-serif;
+    font-size:14px;
+    padding:10px 11px;
+    border-radius:9px;
+    border:1px solid var(--line);
+    background:var(--cream);
+    color:var(--ink);
+    outline:none;
+  }
+  #app.dark .field input, #app.dark .field select, #app.dark .field textarea{ color:var(--cream); }
+  .field textarea{ resize:vertical; min-height:60px; font-family:'Work Sans', sans-serif; }
+  .field-row{ display:flex; gap:10px; }
+  .field-row .field{ flex:1; }
+
+  .toast{
+    position:absolute;
+    bottom:16px;
+    left:50%;
+    transform:translateX(-50%) translateY(60px);
+    background:var(--ink);
+    color:var(--cream);
+    font-size:13px;
+    padding:10px 18px;
+    border-radius:99px;
+    z-index:40;
+    opacity:0;
+    transition:all 0.25s ease;
+    white-space:nowrap;
+    max-width:88%;
+    text-align:center;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="brand">
+      <h1>Corner<span>Deals</span></h1>
+      <div class="brand-right">
+        <div class="locpill" id="locpill">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 21s-7-6.5-7-11a7 7 0 0 1 14 0c0 4.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span id="locname">Lal Bahadur Nagar</span>
+        </div>
+        <button class="themebtn" id="themeBtn" aria-label="Toggle dark mode"></button>
+      </div>
+    </div>
+    <div class="searchrow">
+      <div class="searchbox">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="search" placeholder="Search deals, shops, categories" />
+      </div>
+    </div>
+  </header>
+
+  <div class="chiprow" id="chiprow"></div>
+
+  <div id="map">
+    <button class="fab" id="postFab" aria-label="Post a deal">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+
+  <div class="sheet" id="sheet">
+    <div class="handle-row" id="handleRow"><div class="handle"></div></div>
+    <div class="tabs">
+      <button class="tab active" data-tab="nearby">Nearby</button>
+      <button class="tab" data-tab="saved">Saved</button>
+    </div>
+    <div class="sheet-title">
+      <div class="titleleft">
+        <h2 id="sheetHeading">Nearby deals</h2>
+        <span id="dealcount">0 deals</span>
+      </div>
+      <select class="sortsel" id="sortsel">
+        <option value="distance">Closest</option>
+        <option value="expiry">Ending soonest</option>
+        <option value="discount">Biggest discount</option>
+      </select>
+    </div>
+    <div class="dealist" id="dealist"></div>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="detail" id="detail"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const CATS = {
+  food:     { label:"Food",       icon:"🍽️", color:"#E0562B" },
+  fashion:  { label:"Fashion",    icon:"👗", color:"#993556" },
+  grocery:  { label:"Grocery",    icon:"🛒", color:"#3B6D11" },
+  salon:    { label:"Salon",      icon:"💇", color:"#7F77DD" },
+  fitness:  { label:"Fitness",    icon:"🏋️", color:"#185FA5" },
+  electronics:{ label:"Electronics", icon:"🔌", color:"#8A5A10" }
+};
+
+const CENTER = [17.3615, 78.5540]; // Lal Bahadur Nagar, Hyderabad area
+
+// discountValue: rough numeric proxy for "biggest discount" sort (percent or rupee figure)
+// expiryDays: rough numeric proxy for "ending soonest" sort
+let DEALS = [
+  { id:1, name:"Buy 1 Get 1 Biryani", shop:"Nawabi Handi", cat:"food", discount:"BOGO", discountValue:50, expiryDays:0, desc:"Order any full biryani after 8pm and get a second one free. Dine-in and takeaway both valid, while stock lasts.", lat:17.3642, lng:78.5561, addr:"Road No. 3, LB Nagar", expires:"Tonight, 11pm" },
+  { id:2, name:"Flat 40% off ethnic wear", shop:"Meena Fashion Hub", cat:"fashion", discount:"40% OFF", discountValue:40, expiryDays:3, desc:"Festive collection of kurtas and sarees. Discount applies at billing, no coupon needed.", lat:17.3598, lng:78.5502, addr:"Main Market Rd", expires:"3 days left" },
+  { id:3, name:"Weekly grocery combo", shop:"FreshMart Daily", cat:"grocery", discount:"₹150 OFF", discountValue:15, expiryDays:5, desc:"Get ₹150 off on grocery bills above ₹999. Fresh produce, staples, and dairy included.", lat:17.3651, lng:78.5490, addr:"Kothapet Cross Rd", expires:"5 days left" },
+  { id:4, name:"Haircut + head massage", shop:"Urban Snip Studio", cat:"salon", discount:"30% OFF", discountValue:30, expiryDays:6, desc:"Full grooming package for men and women. Walk-ins welcome, appointments get priority.", lat:17.3583, lng:78.5573, addr:"Chaitanyapuri Signal", expires:"This week" },
+  { id:5, name:"Annual gym membership", shop:"IronCore Fitness", cat:"fitness", discount:"25% OFF", discountValue:25, expiryDays:12, desc:"Full access including group classes and locker facility. Limited to first 20 sign-ups this month.", lat:17.3667, lng:78.5518, addr:"Vanasthalipuram Rd", expires:"12 days left" },
+  { id:6, name:"Wireless earbuds clearance", shop:"CircuitPoint Electronics", cat:"electronics", discount:"₹800 OFF", discountValue:35, expiryDays:20, desc:"Selected earbud models on clearance pricing. Includes 6-month store warranty.", lat:17.3560, lng:78.5533, addr:"RTC Colony Market", expires:"While stock lasts" },
+  { id:7, name:"Family thali special", shop:"Andhra Ruchulu", cat:"food", discount:"20% OFF", discountValue:20, expiryDays:1, desc:"Unlimited thali for groups of 4 or more, lunch hours only. Advance booking recommended on weekends.", lat:17.3629, lng:78.5605, addr:"NGRI Rd", expires:"Daily, 12-3pm" },
+  { id:8, name:"Kids footwear sale", shop:"Little Steps", cat:"fashion", discount:"35% OFF", discountValue:35, expiryDays:6, desc:"End of season sale on kids shoes and sandals, sizes 4 to 13. Exchange allowed within 7 days.", lat:17.3605, lng:78.5468, addr:"LB Nagar X Roads", expires:"6 days left" },
+  { id:9, name:"Organic veggie box", shop:"GreenCrate Grocers", cat:"grocery", discount:"₹100 OFF", discountValue:10, expiryDays:14, desc:"Weekly organic vegetable box, locally sourced. First box discounted for new subscribers.", lat:17.3690, lng:78.5555, addr:"Champapet Rd", expires:"New customers" },
+];
+
+let activeCat = "all";
+let activeTab = "nearby";
+let query = "";
+let currentSort = "distance";
+let saved = new Set();
+let claimed = new Set();
+let sheetExpanded = false;
+let isDark = false;
+
+const map = L.map('map', { zoomControl:false, attributionControl:false }).setView(CENTER, 14.5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19 }).addTo(map);
+L.control.zoom({ position:'bottomright' }).addTo(map);
+L.control.attribution({ position:'bottomleft', prefix:false }).addAttribution('© OpenStreetMap contributors').addTo(map);
+
+L.marker(CENTER, {
+  icon: L.divIcon({ className:'', html:'<div class="userdot"></div>', iconSize:[16,16] }),
+  zIndexOffset: 500
+}).addTo(map);
+
+const markers = {};
+
+function sunIcon(){ return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8L6 18M18 6l1.8-1.8"/></svg>'; }
+function moonIcon(){ return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'; }
+
+function makeIcon(deal){
+  const isSaved = saved.has(deal.id);
+  return L.divIcon({
+    className:'',
+    html:`<div class="tagmark${isSaved?' saved':''}">${deal.discount}</div>`,
+    iconSize:null,
+    iconAnchor:[6,14]
+  });
+}
+
+function distanceKm(lat, lng){
+  const R=6371, dLat=(lat-CENTER[0])*Math.PI/180, dLng=(lng-CENTER[1])*Math.PI/180;
+  const a=Math.sin(dLat/2)**2 + Math.cos(CENTER[0]*Math.PI/180)*Math.cos(lat*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function buildChips(){
+  const row = document.getElementById('chiprow');
+  const cats = [{key:'all', label:'All deals'}, ...Object.entries(CATS).map(([k,v])=>({key:k, label:v.label}))];
+  row.innerHTML = cats.map(c => `<button class="chip${activeCat===c.key?' active':''}" data-cat="${c.key}">${c.label}</button>`).join('');
+  row.querySelectorAll('.chip').forEach(chip=>{
+    chip.addEventListener('click', ()=>{ activeCat = chip.dataset.cat; render(); });
+  });
+}
+
+function filteredDeals(){
+  let list = DEALS.filter(d=>{
+    const matchCat = activeCat==='all' || d.cat===activeCat;
+    const q = query.trim().toLowerCase();
+    const matchQuery = !q || d.name.toLowerCase().includes(q) || d.shop.toLowerCase().includes(q) || CATS[d.cat].label.toLowerCase().includes(q);
+    const matchTab = activeTab==='nearby' || (activeTab==='saved' && saved.has(d.id));
+    return matchCat && matchQuery && matchTab;
+  });
+  if(currentSort==='distance'){
+    list.sort((a,b)=>distanceKm(a.lat,a.lng)-distanceKm(b.lat,b.lng));
+  } else if(currentSort==='expiry'){
+    list.sort((a,b)=>(a.expiryDays??99)-(b.expiryDays??99));
+  } else if(currentSort==='discount'){
+    list.sort((a,b)=>(b.discountValue??0)-(a.discountValue??0));
+  }
+  return list;
+}
+
+function renderMarkers(list){
+  Object.values(markers).forEach(m=>map.removeLayer(m));
+  Object.keys(markers).forEach(k=>delete markers[k]);
+  list.forEach(deal=>{
+    const m = L.marker([deal.lat, deal.lng], { icon: makeIcon(deal) }).addTo(map);
+    m.on('click', ()=>openDetail(deal.id));
+    markers[deal.id] = m;
+  });
+}
+
+function renderList(list){
+  document.getElementById('dealcount').textContent = `${list.length} deal${list.length===1?'':'s'}`;
+  document.getElementById('sheetHeading').textContent = activeTab==='saved' ? 'Saved deals' : 'Nearby deals';
+  document.getElementById('dealist').innerHTML = list.map(deal=>{
+    const c = CATS[deal.cat];
+    const dist = distanceKm(deal.lat, deal.lng).toFixed(1);
+    return `
+    <div class="dealcard" data-id="${deal.id}">
+      <div class="dealthumb" style="background:${c.color}22;">${c.icon}${deal.posted?'<span class="postedbadge">NEW</span>':''}</div>
+      <div class="dealbody">
+        <div class="dealtop">
+          <div>
+            <p class="dealname">${deal.name}</p>
+            <p class="dealshop">${deal.shop}</p>
+          </div>
+          <span class="discountpill">${deal.discount}</span>
+        </div>
+        <div class="dealmeta">
+          <span class="dist"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 21s-7-6.5-7-11a7 7 0 0 1 14 0c0 4.5-7 11-7 11z"/></svg>${dist} km</span>
+          <span>·</span>
+          <span>${deal.expires}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('') || `<p style="color:var(--text-muted); font-size:13px; padding:16px 4px;">${activeTab==='saved' ? 'Nothing saved yet — tap the heart on a deal to keep it here.' : 'No deals match that search. Try a different category.'}</p>`;
+
+  document.querySelectorAll('.dealcard').forEach(card=>{
+    card.addEventListener('click', ()=>openDetail(Number(card.dataset.id)));
+  });
+}
+
+function openDetail(id){
+  const deal = DEALS.find(d=>d.id===id);
+  const c = CATS[deal.cat];
+  const isSaved = saved.has(id);
+  const isClaimed = claimed.has(id);
+  document.getElementById('detail').innerHTML = `
+    <div class="detail-top">
+      <div class="detail-icon" style="background:${c.color}22;">${c.icon}</div>
+      <div class="detail-titles">
+        <h3>${deal.name}</h3>
+        <p>${deal.shop} · ${c.label}</p>
+      </div>
+      <div class="closebtn" id="closeDetail">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </div>
+    </div>
+    <div class="detail-discount">${deal.discount}</div>
+    <p class="detail-desc">${deal.desc}</p>
+    <div class="detail-row"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 21s-7-6.5-7-11a7 7 0 0 1 14 0c0 4.5-7 11-7 11z"/></svg>&nbsp;${deal.addr} · ${distanceKm(deal.lat,deal.lng).toFixed(1)} km away</div>
+    <div class="detail-row"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>&nbsp;Valid: ${deal.expires}</div>
+    <div class="detail-actions">
+      <button class="btn btn-primary${isClaimed?' claimed':''}" id="claimBtn">${isClaimed?'Deal claimed':'Claim this deal'}</button>
+      <button class="btn btn-ghost${isSaved?' saved':''}" id="saveBtn" aria-label="Save deal">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="${isSaved?'currentColor':'none'}" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+      </button>
+    </div>
+  `;
+  document.getElementById('overlay').classList.add('open');
+  document.getElementById('closeDetail').addEventListener('click', closeDetail);
+  document.getElementById('claimBtn').addEventListener('click', ()=>{
+    if(claimed.has(id)) return;
+    claimed.add(id);
+    openDetail(id);
+    showToast('Deal claimed — show this screen at checkout');
+  });
+  document.getElementById('saveBtn').addEventListener('click', async ()=>{
+    if(saved.has(id)){ saved.delete(id); } else { saved.add(id); showToast('Saved to your list'); }
+    await persistSaved();
+    openDetail(id);
+    render();
+  });
+}
+
+function openPostForm(){
+  const center = map.getCenter();
+  document.getElementById('detail').innerHTML = `
+    <div class="detail-top">
+      <div class="detail-titles">
+        <h3>Post a deal</h3>
+        <p>Fill in your shop's offer</p>
+      </div>
+      <div class="closebtn" id="closeDetail">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </div>
+    </div>
+    <div class="formnote">This deal will be visible to everyone using Corner Deals, pinned near the current map center. Drag the map behind this sheet first if you want a different spot.</div>
+    <form id="dealForm">
+      <div class="field"><label>Deal title</label><input required id="f_name" placeholder="e.g. Flat 20% off all pizzas" /></div>
+      <div class="field"><label>Shop name</label><input required id="f_shop" placeholder="Your shop name" /></div>
+      <div class="field-row">
+        <div class="field"><label>Category</label>
+          <select id="f_cat">${Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>Discount label</label><input required id="f_discount" placeholder="e.g. 20% OFF" /></div>
+      </div>
+      <div class="field"><label>Description</label><textarea id="f_desc" placeholder="Details, timing, conditions"></textarea></div>
+      <div class="field"><label>Address</label><input id="f_addr" placeholder="Street / landmark" /></div>
+      <div class="field-row">
+        <div class="field"><label>Valid until (label)</label><input id="f_expires" placeholder="e.g. 5 days left" /></div>
+        <div class="field"><label>Days from now</label><input id="f_days" type="number" min="0" placeholder="5" /></div>
+      </div>
+      <div class="detail-actions">
+        <button type="submit" class="btn btn-primary">Post deal</button>
+      </div>
+    </form>
+  `;
+  document.getElementById('overlay').classList.add('open');
+  document.getElementById('closeDetail').addEventListener('click', closeDetail);
+  document.getElementById('dealForm').addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const name = document.getElementById('f_name').value.trim();
+    const shop = document.getElementById('f_shop').value.trim();
+    const cat = document.getElementById('f_cat').value;
+    const discount = document.getElementById('f_discount').value.trim();
+    const desc = document.getElementById('f_desc').value.trim() || "No further details provided.";
+    const addr = document.getElementById('f_addr').value.trim() || "Address not specified";
+    const expires = document.getElementById('f_expires').value.trim() || "Check with shop";
+    const days = Number(document.getElementById('f_days').value) || 7;
+    if(!name || !shop || !discount) return;
+    const numMatch = discount.match(/\d+/);
+    const discountValue = numMatch ? Number(numMatch[0]) : 20;
+    const jitter = ()=> (Math.random()-0.5)*0.004;
+    const newDeal = {
+      id: Date.now(),
+      name, shop, cat, discount, discountValue,
+      expiryDays: days, desc, addr, expires,
+      lat: center.lat + jitter(), lng: center.lng + jitter(),
+      posted: true
+    };
+    DEALS.push(newDeal);
+    try{
+      await window.storage.set(`deal:${newDeal.id}`, JSON.stringify(newDeal), true);
+      showToast('Deal posted — now visible to everyone nearby');
+    }catch(err){
+      showToast('Posted locally — could not sync to shared list');
+    }
+    closeDetail();
+    render();
+  });
+}
+
+function closeDetail(){
+  document.getElementById('overlay').classList.remove('open');
+}
+
+document.getElementById('overlay').addEventListener('click', (e)=>{
+  if(e.target.id === 'overlay') closeDetail();
+});
+
+document.getElementById('postFab').addEventListener('click', openPostForm);
+
+let toastTimer;
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+document.getElementById('handleRow').addEventListener('click', ()=>{
+  sheetExpanded = !sheetExpanded;
+  document.getElementById('sheet').classList.toggle('expanded', sheetExpanded);
+});
+
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    activeTab = tab.dataset.tab;
+    document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t===tab));
+    render();
+  });
+});
+
+document.getElementById('sortsel').addEventListener('change', (e)=>{
+  currentSort = e.target.value;
+  render();
+});
+
+document.getElementById('search').addEventListener('input', (e)=>{
+  query = e.target.value;
+  render();
+});
+
+document.getElementById('themeBtn').addEventListener('click', async ()=>{
+  isDark = !isDark;
+  applyTheme();
+  try{ await window.storage.set('theme', isDark ? 'dark' : 'light', false); }catch(err){}
+});
+
+function applyTheme(){
+  document.getElementById('app').classList.toggle('dark', isDark);
+  document.getElementById('themeBtn').innerHTML = isDark ? sunIcon() : moonIcon();
+}
+
+function render(){
+  buildChips();
+  const list = filteredDeals();
+  renderMarkers(list);
+  renderList(list);
+}
+
+async function persistSaved(){
+  try{ await window.storage.set('saved', JSON.stringify([...saved]), false); }catch(err){}
+}
+
+async function init(){
+  // load theme preference
+  try{
+    const t = await window.storage.get('theme', false);
+    if(t && t.value === 'dark') isDark = true;
+  }catch(err){ /* no saved preference yet */ }
+  applyTheme();
+
+  // load saved favorites
+  try{
+    const s = await window.storage.get('saved', false);
+    if(s && s.value) saved = new Set(JSON.parse(s.value));
+  }catch(err){ /* none saved yet */ }
+
+  // load shared posted deals
+  try{
+    const listing = await window.storage.list('deal:', true);
+    if(listing && listing.keys && listing.keys.length){
+      for(const key of listing.keys){
+        try{
+          const rec = await window.storage.get(key, true);
+          if(rec && rec.value){
+            const d = JSON.parse(rec.value);
+            if(!DEALS.some(x=>x.id===d.id)) DEALS.push(d);
+          }
+        }catch(errInner){ /* skip broken record */ }
+      }
+    }
+  }catch(err){ /* no posted deals yet */ }
+
+  render();
+}
+
+init();
+</script>
+</body>
+</html>
